@@ -44,21 +44,58 @@ test('publishAllPackages skips Go adapter entirely', async () => {
   assert.strictEqual(summaries.length, 0);
 });
 
-test('publishAllPackages skips ecosystem when prerequisites not met', async () => {
-  const jsAdapter = createMockAdapter({
-    type: 'javascript',
-    displayName: 'JavaScript',
+test('publishAllPackages fails every public package when prerequisites are not met', async () => {
+  const rustAdapter = createMockAdapter({
+    type: 'rust',
+    displayName: 'Rust',
     checkPublishPrerequisites: async () => ({
       ready: false,
-      reason: 'pnpm is not installed',
+      reason: 'cargo is not installed',
     }),
+    publishPackages: async () => {
+      throw new Error('should not be called');
+    },
   });
 
-  const summaries = await publishAllPackages('/root', '1.0.0', [], [jsAdapter]);
+  const packages: WorkspacePackage[] = [
+    { name: 'crate-a', version: '1.0.0', path: '/a', ecosystem: 'rust' },
+    { name: 'crate-b', version: '1.0.0', path: '/b', ecosystem: 'rust' },
+  ];
+
+  const summaries = await publishAllPackages('/root', '1.0.0', packages, [rustAdapter]);
+
+  assert.strictEqual(summaries.length, 1);
+  assert.strictEqual(summaries[0].skipped, false);
+  assert.deepStrictEqual(summaries[0].results, [
+    { packageName: 'crate-a', success: false, error: 'cargo is not installed' },
+    { packageName: 'crate-b', success: false, error: 'cargo is not installed' },
+  ]);
+  // A release with nothing on the registry must not go out.
+  assert.strictEqual(allPublishesFailed(summaries), true);
+});
+
+test('publishAllPackages skips quietly when prerequisites are not met but nothing is public', async () => {
+  let checked = false;
+  const rustAdapter = createMockAdapter({
+    type: 'rust',
+    displayName: 'Rust',
+    isPrivate: async () => true,
+    checkPublishPrerequisites: async () => {
+      checked = true;
+      return { ready: false, reason: 'CARGO_REGISTRY_TOKEN not set' };
+    },
+  });
+
+  const packages: WorkspacePackage[] = [
+    { name: 'app', version: '1.0.0', path: '/app', ecosystem: 'rust' },
+  ];
+
+  const summaries = await publishAllPackages('/root', '1.0.0', packages, [rustAdapter]);
 
   assert.strictEqual(summaries.length, 1);
   assert.strictEqual(summaries[0].skipped, true);
-  assert.strictEqual(summaries[0].skipReason, 'pnpm is not installed');
+  assert.ok(summaries[0].skipReason?.includes('private'));
+  assert.strictEqual(checked, false);
 });
 
 test('publishAllPackages filters out private packages', async () => {

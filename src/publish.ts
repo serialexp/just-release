@@ -28,18 +28,6 @@ export async function publishAllPackages(
     // Go publishes via git tags, skip it
     if (adapter.type === 'go') continue;
 
-    // Check prerequisites
-    const prereq = await adapter.checkPublishPrerequisites(rootPath);
-    if (!prereq.ready) {
-      summaries.push({
-        ecosystem: adapter.displayName,
-        skipped: true,
-        skipReason: prereq.reason,
-        results: [],
-      });
-      continue;
-    }
-
     // Filter out private packages
     const ecosystemPackages = packages.filter(
       (p) => p.ecosystem === adapter.type
@@ -57,6 +45,23 @@ export async function publishAllPackages(
         skipped: true,
         skipReason: 'No publishable packages (all private)',
         results: [],
+      });
+      continue;
+    }
+
+    // There is something to publish, so a missing tool or token is a failure
+    // for every package, not a skip: skipping would let a GitHub release go
+    // out for a version that never reached the registry.
+    const prereq = await adapter.checkPublishPrerequisites(rootPath);
+    if (!prereq.ready) {
+      summaries.push({
+        ecosystem: adapter.displayName,
+        skipped: false,
+        results: publishable.map((pkg) => ({
+          packageName: pkg.name,
+          success: false,
+          error: prereq.reason,
+        })),
       });
       continue;
     }
@@ -87,9 +92,9 @@ export function hasPublishFailures(summaries: PublishSummary[]): boolean {
 
 /**
  * True when publishing was actually attempted (at least one package) and every
- * attempt failed. Skipped ecosystems (external publish steps, all-private, or
- * missing prerequisites) contribute no results and so never trigger this — a
- * skip is not a failure. Used to abort GitHub release creation when nothing
+ * attempt failed. Skipped ecosystems (external publish steps or all-private)
+ * contribute no results and so never trigger this — a skip is not a failure.
+ * Missing prerequisites with public packages count as failed attempts. Used to abort GitHub release creation when nothing
  * made it to a registry.
  */
 export function allPublishesFailed(summaries: PublishSummary[]): boolean {

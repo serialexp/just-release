@@ -425,7 +425,7 @@ No `NPM_TOKEN` secret is needed or recommended — auth comes from the OIDC toke
 
 `just-release` runs `cargo publish` for each non-private crate in workspace order.
 
-**Authentication:** Set `CARGO_REGISTRY_TOKEN` as an environment variable. If not set, Rust publishing is skipped.
+**Authentication:** Set `CARGO_REGISTRY_TOKEN` as an environment variable. If it is not set (or `cargo` is not installed) while there are publishable crates, the run fails and no GitHub release is created. Mark crates you don't publish with `publish = false`.
 
 Create `.github/workflows/publish.yml`:
 
