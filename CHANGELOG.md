@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.1 (2026-12-28)
+
+### Bug Fixes
+
+- fail when cargo or its token is missing for a public crate
+- upgrade simple-git to 4 and glob to 15 to clear audit advisories
+
 ## 0.20.0 (2026-11-05)
 
 ### Features
